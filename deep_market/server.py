@@ -272,6 +272,7 @@ class Engine:
         self.retention_ms = retention_ms
         self.coins = {}             # instrument -> Coin, in tab order
         self.listeners = set()      # callables notified when the tabs change
+        self.display_inst = None
 
     @staticmethod
     def parse(instrument):
@@ -331,6 +332,8 @@ class Engine:
     async def remove(self, inst):
         """Close a tab: stop tracking and throw the history away (also on disk)."""
         coin = self.coins.pop(inst)
+        if self.display_inst == inst:
+            self.display_inst = None
         for t in coin.tasks:
             t.cancel()
         history_path(inst).unlink(missing_ok=True)
@@ -724,6 +727,7 @@ async def ws_handler(request):
     client = Client(engine, ws)
     send_meta = lambda: ws.send_json({"type": "meta", "symbols": engine.meta(),  # noqa: E731
                                       "order": list(engine.coins), "server_time": now_ms(),
+                                      "displayInst": engine.display_inst,
                                       "version": __version__,
                                       "revision": os.environ.get("DEEP_MARKET_REVISION", "source")})
 
@@ -905,6 +909,17 @@ async def patch_tab(request):
     return web.json_response({"inst": inst})
 
 
+async def display_tab(request):
+    engine = request.app["engine"]
+    inst = request.match_info["inst"]
+    if inst not in engine.coins:
+        return _bad(f"{inst} is not open")
+    engine.display_inst = inst
+    for listener in list(engine.listeners):
+        listener()
+    return web.json_response({"inst": inst})
+
+
 async def delete_tab(request):
     engine = request.app["engine"]
     inst = request.match_info["inst"]
@@ -991,6 +1006,7 @@ async def main(args):
     app.router.add_post("/api/tabs", post_tab)
     app.router.add_patch("/api/tabs/{inst}", patch_tab)
     app.router.add_delete("/api/tabs/{inst}", delete_tab)
+    app.router.add_put("/api/tabs/{inst}/display", display_tab)
     app.router.add_get("/ws", ws_handler)
     # The local upload module is absent from public distributions.
     try:

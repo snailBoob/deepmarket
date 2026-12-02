@@ -1543,7 +1543,9 @@ function onMeta(m) {
     return;
   }
   $("empty").style.display = "none";
-  if (!S.symbol || !S.meta[S.symbol]) {
+  if (m.displayInst && S.meta[m.displayInst] && S.symbol !== m.displayInst) {
+    selectTab(m.displayInst);
+  } else if (!S.symbol || !S.meta[S.symbol]) {
     selectTab(S.pendingSelect && S.meta[S.pendingSelect] ? S.pendingSelect : S.order[0]);
   } else if (S.pendingSelect && S.meta[S.pendingSelect]) {
     selectTab(S.pendingSelect);
